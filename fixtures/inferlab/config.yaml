@@ -1,0 +1,19 @@
+# inferlab benchmark configuration
+model:
+  arch: resnet18
+  weights: /weights/resnet18-f37072fd.pth
+  dtype: float32
+device: cpu
+data:
+  num_images: 64
+  source_size: 1024     # source image resolution (square)
+  resize: 256
+  crop: 224
+  seed: 1234
+bench:
+  batch_size: 8
+  warmup_batches: 2
+  threads: 0            # 0 = use the runner's CPU allocation
+correctness:
+  atol: 1.0e-4
+  rtol: 1.0e-3

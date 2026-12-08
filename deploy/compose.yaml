@@ -1,0 +1,37 @@
+# Local development infrastructure for SiliconOps.
+#   docker compose -f deploy/compose.yaml up -d
+# Everything binds to 127.0.0.1. Images are pinned by digest (resolved 2026-11-11).
+name: siliconops
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_USER: siliconops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-siliconops-dev}
+      POSTGRES_DB: siliconops
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U siliconops -d siliconops"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Temporal development server (single binary, SQLite file persisted in a volume).
+  # Fine for local development and restart drills; a production deployment would run
+  # the Temporal server against PostgreSQL/Cassandra with separate services.
+  temporal:
+    image: temporalio/temporal@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/data/temporal.db", "--namespace", "siliconops"]
+    ports:
+      - "127.0.0.1:7233:7233"   # gRPC frontend
+      - "127.0.0.1:8233:8233"   # Web UI
+    volumes: ["temporaldata:/data"]
+    user: "0:0"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  temporaldata:

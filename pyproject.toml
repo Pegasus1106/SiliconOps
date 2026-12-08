@@ -1,0 +1,35 @@
+[project]
+name = "siliconops"
+version = "0.1.0"
+description = "Hardware engineering investigation agent: evidence, human approval, measured cost"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi", "uvicorn[standard]", "pydantic>=2", "sqlalchemy>=2", "psycopg[binary]", "alembic",
+  "temporalio", "mcp", "boto3", "httpx", "pyyaml", "numpy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-asyncio", "ruff"]
+
+[project.scripts]
+siliconops = "siliconops.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+  "integration: needs Postgres, Temporal and Docker running (deploy/compose.yaml)",
+  "bedrock: makes real, billed Bedrock calls",
+]
+addopts = "-q -m 'not bedrock'"
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"

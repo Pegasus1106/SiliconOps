@@ -1,0 +1,70 @@
+# SiliconOps server-side configuration. Repositories, executables and resource limits are
+# defined here; nothing in this file can be supplied or changed by the model.
+projects:
+  inferlab:
+    display_name: inferlab inference benchmark
+    repo: var/repos/inferlab.git              # resolved server-side; requests name refs, never paths
+    allowed_refs: ["refs/heads/", "refs/siliconops/"]
+    docs: ["docs/projects/inferlab/runbook.md"]
+    runner:
+      backend: docker
+      image: siliconops/runner:dev
+      cpus: 2
+      memory_mb: 3072
+      pids_limit: 256
+      max_concurrent_jobs: 1        # one job at a time: throughput runs must not share the CPU
+      mounts:
+        - {source: var/cache/weights, target: /weights}
+    # Frozen project acceptance limits. A candidate revision cannot change these by
+    # editing its own config (the precision regression in the fixture tries exactly that).
+    correctness: {atol: 1.0e-4, rtol: 1.0e-3}
+    verification:
+      throughput_min_ratio: 0.90            # patched throughput must reach >= 90% of the known-good baseline
+    profiles:
+      smoke:
+        description: Load the model and run one batch. Detects asset, device and configuration failures.
+        argv: ["python", "-m", "inferlab.bench", "--mode", "smoke"]
+        params:
+          batch_size: {type: int, min: 1, max: 32, default: 8, flag: "--batch-size"}
+        timeout_s: 180
+        output_limit_kb: 256
+      throughput:
+        description: Timed passes over the fixed input set. Reports per-pass images/s and stage times (data vs compute).
+        argv: ["python", "-m", "inferlab.bench", "--mode", "throughput"]
+        params:
+          batch_size: {type: int, min: 1, max: 32, default: 8, flag: "--batch-size"}
+          iterations: {type: int, min: 2, max: 8, default: 3, flag: "--iterations"}
+        timeout_s: 420
+        output_limit_kb: 256
+      correctness:
+        description: One pass in fixed order; saves logits for comparison with a reference run.
+        argv: ["python", "-m", "inferlab.bench", "--mode", "correctness"]
+        params:
+          batch_size: {type: int, min: 1, max: 32, default: 8, flag: "--batch-size"}
+        timeout_s: 300
+        output_limit_kb: 256
+
+budgets:
+  # Hard ceiling across all model calls SiliconOps ever makes (USD, from the price table).
+  # Set below the $20 account credit to leave room for price-table lag and rounding.
+  global_usd_cap: 18.00
+  default_investigation:
+    max_model_calls: 24
+    max_tool_calls: 30
+    max_compute_seconds: 1200
+    max_model_cost_usd: 0.60
+    max_patch_proposals: 2
+
+model:
+  provider: bedrock                 # bedrock | scripted
+  model_id: ""                      # set after confirming account access (see docs/model-selection.md)
+  region: us-east-1
+  max_output_tokens: 1200
+  temperature: 0.2
+  pricing_file: config/pricing.yaml
+
+agent:
+  max_turns: 20
+  approval_timeout_s: 86400          # 24 h, then the investigation ends as inconclusive
+  context_char_budget: 60000         # approximate prompt size ceiling before older tool results are compacted
+  require_distinct_approver: false   # set true for a four-eyes rule (requester cannot approve)
